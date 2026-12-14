@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>بازیابی گذرواژه | حسابدار دشتیاری</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      padding: 22px; background: #f2f6fa; color: #173b63;
+      font-family: Tahoma, Arial, sans-serif;
+    }
+    main {
+      width: min(100%, 460px); padding: 30px; background: #fff;
+      border: 1px solid #e4ebf2; border-radius: 18px;
+      box-shadow: 0 12px 36px rgba(23,59,99,.08);
+    }
+    h1 { margin: 0 0 12px; text-align: center; font-size: 22px; }
+    p { color: #53677d; line-height: 2; }
+    label { display: block; margin: 17px 0 8px; font-size: 14px; }
+    input {
+      width: 100%; padding: 13px; border: 1px solid #cbd5e1;
+      border-radius: 9px; font: inherit; direction: ltr;
+    }
+    button {
+      width: 100%; margin-top: 22px; padding: 14px; border: 0;
+      border-radius: 9px; background: #145da0; color: #fff;
+      font: inherit; cursor: pointer;
+    }
+    button:disabled { opacity: .6; cursor: wait; }
+    #message { min-height: 48px; margin: 14px 0 0; font-size: 14px; }
+    .hint { font-size: 12px; }
+    form[hidden] { display: none; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>بازیابی گذرواژه</h1>
+  <p>برای حساب مالک سامانه حسابدار دشتیاری، گذرواژه جدید را وارد و تأیید کنید.</p>
+
+  <form id="reset-form" hidden>
+    <label for="password">گذرواژه جدید</label>
+    <input id="password" type="password" autocomplete="new-password" minlength="12" required>
+    <label for="confirm">تکرار گذرواژه جدید</label>
+    <input id="confirm" type="password" autocomplete="new-password" minlength="12" required>
+    <p class="hint">حداقل ۱۲ نویسه؛ شامل حروف بزرگ و کوچک انگلیسی و عدد.</p>
+    <button id="submit" type="submit">ثبت گذرواژه جدید</button>
+  </form>
+
+  <p id="message" role="status" aria-live="polite">در حال بررسی پیوند بازیابی…</p>
+</main>
+
+<script type="module">
+  import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+  // The publishable key is intended for public client-side use.
+  // Never place a service_role or secret key in this file.
+  const SUPABASE_URL = "https://boybssfkkbikkefttkpe.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_GRIcfo2eQWwy5DBxPhmMig_Cx3k-AIE";
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: {
+      flowType: "implicit",
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false
+    }
+  });
+
+  const form = document.getElementById("reset-form");
+  const message = document.getElementById("message");
+  const button = document.getElementById("submit");
+  const say = (value) => { message.textContent = value; };
+
+  async function initializeRecovery() {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const accessToken = params.get("access_token");
+    const refreshToken = params.get("refresh_token");
+    const recoveryType = params.get("type");
+    const authError = params.get("error_description") || params.get("error");
+
+    if (authError) {
+      say("پیوند بازیابی معتبر نیست یا منقضی شده است. از برنامه درخواست پیوند تازه کنید.");
+      return;
+    }
+
+    if (!accessToken || !refreshToken || recoveryType !== "recovery") {
+      say("پیوند بازیابی پیدا نشد یا ناقص است. ایمیل بازیابی تازه‌ای درخواست کنید.");
+      return;
+    }
+
+    const { data, error } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken
+    });
+
+    if (error || !data.session) {
+      say("پیوند بازیابی منقضی یا نامعتبر است. یک پیوند تازه درخواست کنید.");
+      return;
+    }
+
+    // Remove one-time tokens from the visible browser address after session setup.
+    history.replaceState(null, document.title, window.location.pathname + window.location.search);
+
+    form.hidden = false;
+    say("پیوند تأیید شد. اکنون گذرواژه جدید را تعیین کنید.");
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const password = document.getElementById("password").value;
+    const confirmation = document.getElementById("confirm").value;
+
+    if (password.length < 12 || !/[A-Z]/.test(password) ||
+        !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      say("گذرواژه باید حداقل ۱۲ نویسه و شامل حروف بزرگ و کوچک انگلیسی و عدد باشد.");
+      return;
+    }
+    if (password !== confirmation) {
+      say("تکرار گذرواژه با گذرواژه جدید یکسان نیست.");
+      return;
+    }
+
+    button.disabled = true;
+    say("در حال ثبت گذرواژه جدید…");
+
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      say("ثبت گذرواژه انجام نشد. ممکن است پیوند منقضی شده باشد؛ دوباره درخواست بازیابی کنید.");
+      button.disabled = false;
+      return;
+    }
+
+    await supabase.auth.signOut();
+    form.hidden = true;
+    say("گذرواژه با موفقیت تغییر کرد. اکنون به برنامه حسابدار دشتیاری بازگردید و وارد شوید.");
+  });
+
+  initializeRecovery().catch(() => {
+    say("بررسی پیوند انجام نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.");
+  });
+</script>
+</body>
+</html>
